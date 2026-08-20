@@ -1,0 +1,5 @@
+DB-bypass scenario against T=t3 (hardened) — 2026-08-20T14:32:27Z
+$ (from dvwa-app) attempt direct TCP connect to app-db:3306, bypassing app-api
+RESULT=BLOCKED
+$ (from dvwa-app) for comparison, the SANCTIONED path: app-api:8080
+app-api health check: http_code=200

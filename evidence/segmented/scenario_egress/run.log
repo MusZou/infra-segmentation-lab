@@ -1,0 +1,4 @@
+Egress/exfiltration scenario against T=t2 (segmented) — 2026-08-20T14:37:17Z
+$ start a listener on attacker:9001 (simulated C2), 8s window
+$ (from dvwa-app) attempt an outbound callback to attacker:9001
+RESULT=CALLBACK_BLOCKED

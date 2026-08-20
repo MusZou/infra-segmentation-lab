@@ -1,0 +1,223 @@
+# T2 — TOPOLOGIE SEGMENTÉE SEULE (pas de hardening, pas d'IDS)
+#
+# 5 réseaux isolés + fw-gateway comme unique point de passage inter-zones
+# (voir ARCHITECTURE.md §2-4). Sert à isoler l'effet de LA SEGMENTATION
+# SEULE : les hôtes tournent avec les mêmes images "non durcies" qu'en T1,
+# seul le réseau change. C'est ce qui permet de montrer, dans le rapport,
+# que le mouvement latéral et le brute-force admin sont déjà bloqués par le
+# firewall avant même d'avoir touché à un seul host (T3 ajoute IDS + CIS).
+#
+# ROUTAGE — pourquoi chaque service a un bloc "ip route add ... via ..." :
+# Docker isole chaque réseau bridge par défaut ; il n'y a pas de routage
+# inter-bridge automatique. Pour que fw-gateway soit réellement le passage
+# obligé entre zones (et pas juste "injoignable dans les deux sens"), chaque
+# conteneur a besoin d'une route explicite vers les AUTRES subnets via
+# l'adresse de fw-gateway sur SON propre réseau. Ces routes existent vers
+# TOUTES les zones, y compris celles qui seront refusées : c'est le firewall
+# qui autorise ou refuse (nftables sur fw-gateway), pas l'absence de chemin
+# réseau — c'est un choix voulu : la sécurité vient de la politique
+# appliquée, pas de l'obscurité du routage (voir ARCHITECTURE.md §4). C'est
+# aussi ce qui garantit que le trafic bloqué atteint réellement fw-gateway
+# et apparaît dans ses logs DROP, plutôt que de se perdre silencieusement.
+#
+# Build & run (depuis la racine du repo) :
+#   docker compose -f docker/compose/docker-compose.segmented.yml up -d --build
+# Le site public est exposé sur http://localhost:8082/
+
+name: infra-lab-t2-segmented
+
+services:
+  fw-gateway:
+    build: { context: ../.., dockerfile: docker/fw-gateway/Dockerfile }
+    container_name: t2-fw-gateway
+    cap_add: [NET_ADMIN, NET_RAW]
+    # sysctls: set at container-CREATE time on purpose, not via a live
+    # `sysctl -w` in entrypoint.sh. Docker mounts /proc/sys read-only
+    # inside every container unless a key is declared here (or via
+    # `docker run --sysctl`) — that declaration is what both seeds the
+    # initial value AND opens that one path read-write for the container's
+    # lifetime; capabilities like NET_ADMIN alone do not. Found by testing:
+    # entrypoint.sh's own `sysctl -w net.ipv4.ip_forward=1` was silently
+    # failing ("Read-only file system") the whole time and ip_forward=1
+    # only ever "worked" because it happened to already be the value this
+    # sandbox's host network namespace had at container-creation time
+    # (namespaces snapshot several net.* defaults from their parent at
+    # creation) — see docs/limitations.md for the full writeup. Declaring
+    # it explicitly here is correct on any Docker host, not a workaround.
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.accept_source_route: 0
+      net.ipv4.conf.default.accept_source_route: 0
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.default.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.default.send_redirects: 0
+      net.ipv4.conf.all.log_martians: 1
+      net.ipv4.icmp_echo_ignore_broadcasts: 1
+      # rp_filter=1 (strict) is safe here specifically because every zone in
+      # this topology is a single directly-connected /24 on exactly one of
+      # fw-gateway's interfaces (see ARCHITECTURE.md §2) — the reverse path
+      # for any legitimate packet's source is always the interface it
+      # arrived on, so strict mode adds real anti-spoofing protection with
+      # no false positives. Verified against the full connectivity matrix
+      # after enabling it (see evidence/).
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+      net.ipv4.tcp_syncookies: 1
+    environment:
+      FW_MODE: segmented
+    volumes:
+      - ../../firewall/nftables/ruleset.nft:/etc/nftables/ruleset.nft:ro
+    networks:
+      net-internet: { ipv4_address: 172.20.0.254 }
+      net-public:   { ipv4_address: 172.20.1.254 }
+      net-app:      { ipv4_address: 172.20.2.254 }
+      net-admin:    { ipv4_address: 172.20.3.254 }
+      net-vpn:      { ipv4_address: 172.20.4.254 }
+
+  edge-proxy:
+    build: { context: ../.., dockerfile: docker/edge-proxy/Dockerfile }
+    container_name: t2-edge-proxy
+    cap_add: [NET_ADMIN]
+    networks:
+      net-public: { ipv4_address: 172.20.1.10 }
+    ports: ["8082:80"]
+    depends_on: [dvwa-app, fw-gateway]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec nginx -g 'daemon off;'
+
+  dvwa-app:
+    build: { context: ../.., dockerfile: docker/dvwa-app/Dockerfile }
+    container_name: t2-dvwa-app
+    cap_add: [NET_ADMIN]
+    networks:
+      net-public: { ipv4_address: 172.20.1.11 }
+    depends_on: [dvwa-db]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  dvwa-db:
+    build: { context: ../.., dockerfile: docker/dvwa-db/Dockerfile }
+    container_name: t2-dvwa-db
+    cap_add: [NET_ADMIN]
+    networks:
+      net-public: { ipv4_address: 172.20.1.12 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  app-api:
+    build: { context: ../.., dockerfile: docker/app-api/Dockerfile }
+    container_name: t2-app-api
+    cap_add: [NET_ADMIN]
+    environment:
+      DB_HOST: app-db
+    networks:
+      net-app: { ipv4_address: 172.20.2.11 }
+    depends_on: [app-db]
+    working_dir: /app
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.2.254 || true
+        ip route add 172.20.1.0/24 via 172.20.2.254 || true
+        ip route add 172.20.3.0/24 via 172.20.2.254 || true
+        ip route add 172.20.4.0/24 via 172.20.2.254 || true
+        exec python3 app.py
+
+  app-db:
+    build: { context: ../.., dockerfile: docker/app-db/Dockerfile }
+    container_name: t2-app-db
+    cap_add: [NET_ADMIN]
+    networks:
+      net-app: { ipv4_address: 172.20.2.12 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.2.254 || true
+        ip route add 172.20.1.0/24 via 172.20.2.254 || true
+        ip route add 172.20.3.0/24 via 172.20.2.254 || true
+        ip route add 172.20.4.0/24 via 172.20.2.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  admin-bastion:
+    build: { context: ../.., dockerfile: docker/admin-bastion/Dockerfile }
+    container_name: t2-admin-bastion
+    cap_add: [NET_ADMIN]
+    networks:
+      net-admin: { ipv4_address: 172.20.3.10 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.3.254 || true
+        ip route add 172.20.1.0/24 via 172.20.3.254 || true
+        ip route add 172.20.2.0/24 via 172.20.3.254 || true
+        ip route add 172.20.4.0/24 via 172.20.3.254 || true
+        exec /usr/sbin/sshd -D
+
+  vpn-client-sim:
+    build: { context: ../.., dockerfile: docker/vpn-client-sim/Dockerfile }
+    container_name: t2-vpn-client-sim
+    cap_add: [NET_ADMIN]
+    networks:
+      net-vpn: { ipv4_address: 172.20.4.10 }
+    tty: true
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.4.254 || true
+        ip route add 172.20.1.0/24 via 172.20.4.254 || true
+        ip route add 172.20.2.0/24 via 172.20.4.254 || true
+        ip route add 172.20.3.0/24 via 172.20.4.254 || true
+        exec sleep infinity
+
+  attacker:
+    build: { context: ../.., dockerfile: docker/attacker/Dockerfile }
+    container_name: t2-attacker
+    cap_add: [NET_ADMIN]
+    networks:
+      net-internet: { ipv4_address: 172.20.0.10 }
+    tty: true
+    working_dir: /attacks
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.1.0/24 via 172.20.0.254 || true
+        ip route add 172.20.2.0/24 via 172.20.0.254 || true
+        ip route add 172.20.3.0/24 via 172.20.0.254 || true
+        ip route add 172.20.4.0/24 via 172.20.0.254 || true
+        exec sleep infinity
+
+networks:
+  net-internet:
+    name: t2-net-internet
+    ipam: { config: [{ subnet: 172.20.0.0/24 }] }
+  net-public:
+    name: t2-net-public
+    ipam: { config: [{ subnet: 172.20.1.0/24 }] }
+  net-app:
+    name: t2-net-app
+    ipam: { config: [{ subnet: 172.20.2.0/24 }] }
+  net-admin:
+    name: t2-net-admin
+    ipam: { config: [{ subnet: 172.20.3.0/24 }] }
+  net-vpn:
+    name: t2-net-vpn
+    ipam: { config: [{ subnet: 172.20.4.0/24 }] }

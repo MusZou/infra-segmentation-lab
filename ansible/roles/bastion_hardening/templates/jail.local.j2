@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# fail2ban tuning for admin-bastion — CIS Ubuntu 24.04 LTS Benchmark §5.1.x
+# ("Ensure SSH access is limited") calls for exactly this kind of control:
+# rate-limit and lock out repeated authentication failures at the host
+# layer, as defense-in-depth *underneath* the network segmentation (which
+# already stops anyone who isn't on net-vpn from reaching this port at all
+# — see firewall/nftables/ruleset.nft). This is what specifically answers
+# "what if the attacker's source IP is already inside the allowed zone"
+# (e.g. a stolen VPN credential) — segmentation alone does not help there,
+# fail2ban does. The package ships with maxretry=5 / bantime=10m; this file
+# tightens both, which is the concrete before/after this role produces.
+
+[sshd]
+enabled  = true
+port     = 22
+logpath  = %(sshd_log)s
+backend  = %(sshd_backend)s
+maxretry = 3
+findtime = 10m
+bantime  = 1h

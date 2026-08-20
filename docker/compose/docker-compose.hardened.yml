@@ -1,0 +1,222 @@
+# T3 — TOPOLOGIE SEGMENTÉE + DURCIE (segmentation réseau + CIS + IDS)
+#
+# Strictement identique à T2 pour tout ce qui est réseau (mêmes 5 zones,
+# mêmes adresses, même fw-gateway, même firewall/nftables/ruleset.nft) —
+# c'est voulu : T2 isole l'effet de LA SEGMENTATION SEULE, T3 y ajoute deux
+# choses supplémentaires pour isoler LEUR effet propre :
+#   1. FW_MODE=hardened sur fw-gateway -> Suricata (IDS) démarre et observe
+#      les 5 interfaces inter-zones (voir suricata/rules/custom.rules).
+#   2. Après `docker compose up`, ansible/site.yml est appliqué sur tous les
+#      hôtes (connexion via le plugin docker, pas SSH — voir ansible/README
+#      et docs/cis-mapping.md) : c'est ce qui transforme les mêmes images
+#      "baseline" qu'en T1/T2 en hôtes durcis CIS, de façon rejouable et
+#      auditable (log Ansible complet conservé comme preuve dans evidence/).
+#
+# Build & run (depuis la racine du repo) :
+#   docker compose -f docker/compose/docker-compose.hardened.yml up -d --build
+#   ansible-playbook -i ansible/inventory.ini ansible/site.yml
+# Le site public est exposé sur http://localhost:8083/
+
+name: infra-lab-t3-hardened
+
+services:
+  fw-gateway:
+    build: { context: ../.., dockerfile: docker/fw-gateway/Dockerfile }
+    container_name: t3-fw-gateway
+    cap_add: [NET_ADMIN, NET_RAW]
+    # sysctls: see docker-compose.segmented.yml's fw-gateway block for why
+    # these are declared here (container-create time) rather than left to
+    # entrypoint.sh's live `sysctl -w` calls, and docs/limitations.md for
+    # the full write-up of how that was discovered.
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.accept_source_route: 0
+      net.ipv4.conf.default.accept_source_route: 0
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.default.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.default.send_redirects: 0
+      net.ipv4.conf.all.log_martians: 1
+      net.ipv4.icmp_echo_ignore_broadcasts: 1
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+      net.ipv4.tcp_syncookies: 1
+    environment:
+      FW_MODE: hardened
+    volumes:
+      - ../../firewall/nftables/ruleset.nft:/etc/nftables/ruleset.nft:ro
+      - ../../suricata/rules/custom.rules:/var/lib/suricata/rules/custom.rules:ro
+    networks:
+      net-internet: { ipv4_address: 172.20.0.254 }
+      net-public:   { ipv4_address: 172.20.1.254 }
+      net-app:      { ipv4_address: 172.20.2.254 }
+      net-admin:    { ipv4_address: 172.20.3.254 }
+      net-vpn:      { ipv4_address: 172.20.4.254 }
+
+  edge-proxy:
+    build: { context: ../.., dockerfile: docker/edge-proxy/Dockerfile }
+    container_name: t3-edge-proxy
+    cap_add: [NET_ADMIN]
+    # CIS 3.3.x endpoint network posture — see fw-gateway's sysctls block
+    # above for why this is set here and not via Ansible. ip_forward=0
+    # (opposite of fw-gateway): this host is an endpoint, never a router.
+    sysctls: &cis_endpoint_sysctls
+      net.ipv4.ip_forward: 0
+      net.ipv4.conf.all.accept_source_route: 0
+      net.ipv4.conf.default.accept_source_route: 0
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.default.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.default.send_redirects: 0
+      net.ipv4.conf.all.log_martians: 1
+      net.ipv4.icmp_echo_ignore_broadcasts: 1
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.default.rp_filter: 1
+      net.ipv4.tcp_syncookies: 1
+    networks:
+      net-public: { ipv4_address: 172.20.1.10 }
+    ports: ["8083:80"]
+    depends_on: [dvwa-app, fw-gateway]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec nginx -g 'daemon off;'
+
+  dvwa-app:
+    build: { context: ../.., dockerfile: docker/dvwa-app/Dockerfile }
+    container_name: t3-dvwa-app
+    cap_add: [NET_ADMIN]
+    sysctls: *cis_endpoint_sysctls
+    networks:
+      net-public: { ipv4_address: 172.20.1.11 }
+    depends_on: [dvwa-db]
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  dvwa-db:
+    build: { context: ../.., dockerfile: docker/dvwa-db/Dockerfile }
+    container_name: t3-dvwa-db
+    cap_add: [NET_ADMIN]
+    sysctls: *cis_endpoint_sysctls
+    networks:
+      net-public: { ipv4_address: 172.20.1.12 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.1.254 || true
+        ip route add 172.20.2.0/24 via 172.20.1.254 || true
+        ip route add 172.20.3.0/24 via 172.20.1.254 || true
+        ip route add 172.20.4.0/24 via 172.20.1.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  app-api:
+    build: { context: ../.., dockerfile: docker/app-api/Dockerfile }
+    container_name: t3-app-api
+    cap_add: [NET_ADMIN]
+    sysctls: *cis_endpoint_sysctls
+    environment:
+      DB_HOST: app-db
+    networks:
+      net-app: { ipv4_address: 172.20.2.11 }
+    depends_on: [app-db]
+    working_dir: /app
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.2.254 || true
+        ip route add 172.20.1.0/24 via 172.20.2.254 || true
+        ip route add 172.20.3.0/24 via 172.20.2.254 || true
+        ip route add 172.20.4.0/24 via 172.20.2.254 || true
+        exec python3 app.py
+
+  app-db:
+    build: { context: ../.., dockerfile: docker/app-db/Dockerfile }
+    container_name: t3-app-db
+    cap_add: [NET_ADMIN]
+    sysctls: *cis_endpoint_sysctls
+    networks:
+      net-app: { ipv4_address: 172.20.2.12 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.2.254 || true
+        ip route add 172.20.1.0/24 via 172.20.2.254 || true
+        ip route add 172.20.3.0/24 via 172.20.2.254 || true
+        ip route add 172.20.4.0/24 via 172.20.2.254 || true
+        exec /usr/local/bin/entrypoint.sh
+
+  admin-bastion:
+    build: { context: ../.., dockerfile: docker/admin-bastion/Dockerfile }
+    container_name: t3-admin-bastion
+    cap_add: [NET_ADMIN]
+    sysctls: *cis_endpoint_sysctls
+    networks:
+      net-admin: { ipv4_address: 172.20.3.10 }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.3.254 || true
+        ip route add 172.20.1.0/24 via 172.20.3.254 || true
+        ip route add 172.20.2.0/24 via 172.20.3.254 || true
+        ip route add 172.20.4.0/24 via 172.20.3.254 || true
+        exec /usr/sbin/sshd -D
+
+  vpn-client-sim:
+    build: { context: ../.., dockerfile: docker/vpn-client-sim/Dockerfile }
+    container_name: t3-vpn-client-sim
+    cap_add: [NET_ADMIN]
+    networks:
+      net-vpn: { ipv4_address: 172.20.4.10 }
+    tty: true
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.0.0/24 via 172.20.4.254 || true
+        ip route add 172.20.1.0/24 via 172.20.4.254 || true
+        ip route add 172.20.2.0/24 via 172.20.4.254 || true
+        ip route add 172.20.3.0/24 via 172.20.4.254 || true
+        exec sleep infinity
+
+  attacker:
+    build: { context: ../.., dockerfile: docker/attacker/Dockerfile }
+    container_name: t3-attacker
+    cap_add: [NET_ADMIN]
+    networks:
+      net-internet: { ipv4_address: 172.20.0.10 }
+    tty: true
+    working_dir: /attacks
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - !!str |
+        ip route add 172.20.1.0/24 via 172.20.0.254 || true
+        ip route add 172.20.2.0/24 via 172.20.0.254 || true
+        ip route add 172.20.3.0/24 via 172.20.0.254 || true
+        ip route add 172.20.4.0/24 via 172.20.0.254 || true
+        exec sleep infinity
+
+networks:
+  net-internet:
+    name: t3-net-internet
+    ipam: { config: [{ subnet: 172.20.0.0/24 }] }
+  net-public:
+    name: t3-net-public
+    ipam: { config: [{ subnet: 172.20.1.0/24 }] }
+  net-app:
+    name: t3-net-app
+    ipam: { config: [{ subnet: 172.20.2.0/24 }] }
+  net-admin:
+    name: t3-net-admin
+    ipam: { config: [{ subnet: 172.20.3.0/24 }] }
+  net-vpn:
+    name: t3-net-vpn
+    ipam: { config: [{ subnet: 172.20.4.0/24 }] }

@@ -1,0 +1,107 @@
+#!/usr/sbin/nft -f
+#
+# fw-gateway nftables ruleset — the single enforcement point between all 5
+# zones (see ARCHITECTURE.md §2-4). Identical in T2 (segmented-only) and T3
+# (segmented+hardened): segmentation is a network-layer property, hardening
+# is a host-layer one — this file is what makes T2 already block lateral
+# movement and brute-force before any Ansible hardening has run.
+#
+# Design: policy-drop everywhere, then a short, fully-enumerated allow-list.
+# Every rule carries an explicit `counter` (not just a log line) so packet/
+# byte hit-counts are queryable at any time via `nft -a list ruleset` — this
+# is what scripts/collect-evidence.py snapshots before/after each attack step
+# to prove, from the firewall's own state rather than from interpretation,
+# exactly which rule matched. Every DROP is additionally logged with a
+# scenario-specific prefix for the same reason.
+#
+# NOTE — host prerequisite: this ruleset only sees cross-zone traffic at all
+# if the Docker host has net.bridge.bridge-nf-call-iptables=0 (see
+# scripts/host-setup.sh and docs/limitations.md, "Docker bridge-netfilter
+# vs. multi-homed routing container"). With it left at the Linux default
+# of 1, Docker's own automatic per-network iptables isolation rules — which
+# assume a container only ever talks within its own subnet or via a
+# published port, never routes between two Docker networks it is attached
+# to — silently drop the frames on the *host* before fw-gateway's netns (and
+# therefore this ruleset) ever sees them. That is a host-level plumbing
+# concern, not a policy decision, which is why it is not solved in here.
+
+table inet filter {
+
+    set zone_internet { type ipv4_addr; flags interval; elements = { 172.20.0.0/24 } }
+    set zone_public    { type ipv4_addr; flags interval; elements = { 172.20.1.0/24 } }
+    set zone_app       { type ipv4_addr; flags interval; elements = { 172.20.2.0/24 } }
+    set zone_admin     { type ipv4_addr; flags interval; elements = { 172.20.3.0/24 } }
+    set zone_vpn       { type ipv4_addr; flags interval; elements = { 172.20.4.0/24 } }
+
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iif lo accept
+        ct state established,related accept
+        # No management/service interface is exposed by fw-gateway itself on
+        # any zone interface — there is nothing here to manage remotely by
+        # design (it is configured entirely by the ruleset it loads at
+        # startup, see docker/fw-gateway/entrypoint.sh).
+        ct state invalid drop
+        counter log prefix "FWDROP-INPUT: " group 0 limit rate 30/minute burst 5 packets
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy drop;
+
+        ct state established,related counter accept
+        ct state invalid counter drop
+
+        # === Explicit allow-list (everything else falls through to DROP) ===
+
+        # internet -> edge-proxy: the one service actually meant to be public.
+        ip saddr @zone_internet ip daddr 172.20.1.10 tcp dport 80 counter accept comment "public web entrypoint"
+
+        # public zone -> app-api: the front end is allowed to call the
+        # internal API, and ONLY the API — never app-db directly (see the
+        # explicit DB-bypass DROP+log below, and scenario B in attacks/).
+        ip saddr @zone_public ip daddr 172.20.2.11 tcp dport 8080 counter accept comment "public zone may call the internal API"
+
+        # net-vpn -> admin-bastion: the only path to admin SSH. In a real
+        # deployment this source set is "whatever arrives via wg0"; here it
+        # is the net-vpn subnet — same filtering logic either way, see
+        # ARCHITECTURE.md §7 and docs/limitations.md.
+        ip saddr @zone_vpn ip daddr 172.20.3.10 tcp dport 22 counter accept comment "admin SSH reachable only from the VPN subnet"
+
+        # admin-bastion -> public/app: bastion/jump-host pattern, SSH only,
+        # for legitimate maintenance initiated BY an admin, never the reverse.
+        ip saddr 172.20.3.10 ip daddr @zone_public tcp dport 22 counter accept comment "bastion may reach public zone for maintenance"
+        ip saddr 172.20.3.10 ip daddr @zone_app tcp dport 22 counter accept comment "bastion may reach app zone for maintenance"
+
+        # === Explicit, separately-logged denials (documentation + evidence) ===
+        # These are redundant with the final default-drop but are split out
+        # with distinct log prefixes and their own counters so each attack
+        # scenario's evidence is unambiguous instead of relying on one
+        # generic drop counter.
+
+        ip saddr @zone_public ip daddr 172.20.2.12 tcp dport 3306 counter log prefix "FWDROP-DBBYPASS: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_public ip daddr 172.20.2.12 tcp dport 3306 counter drop
+
+        ip saddr @zone_public ip daddr @zone_admin counter log prefix "FWDROP-LATERAL: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_public ip daddr @zone_admin counter drop
+        ip saddr @zone_app ip daddr @zone_admin counter log prefix "FWDROP-LATERAL: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_app ip daddr @zone_admin counter drop
+
+        ip saddr @zone_public ip daddr @zone_internet counter log prefix "FWDROP-EGRESS: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_public ip daddr @zone_internet counter drop
+        ip saddr @zone_app ip daddr @zone_internet counter log prefix "FWDROP-EGRESS: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_app ip daddr @zone_internet counter drop
+
+        ip saddr @zone_internet ip daddr @zone_app counter log prefix "FWDROP-EXTDIRECT: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_internet ip daddr @zone_app counter drop
+        ip saddr @zone_internet ip daddr @zone_admin counter log prefix "FWDROP-EXTDIRECT: " group 0 limit rate 30/minute burst 5 packets
+        ip saddr @zone_internet ip daddr @zone_admin counter drop
+
+        # === Default: log then drop everything not explicitly allowed above ===
+        counter log prefix "FWDROP-OTHER: " group 0 limit rate 30/minute burst 5 packets
+        counter drop
+    }
+
+    chain output {
+        type filter hook output priority 0; policy accept;
+    }
+}

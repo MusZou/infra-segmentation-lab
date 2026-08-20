@@ -1,0 +1,256 @@
+[WARNING]: Deprecation warnings can be disabled by setting `deprecation_warnings=False` in ansible.cfg.
+[DEPRECATION WARNING]: community.general.yaml has been deprecated. The plugin has been superseded by the option `result_format=yaml` in callback plugin ansible.builtin.default from ansible-core 2.13 onwards. This feature will be removed from collection 'community.general' version 12.0.0.
+
+PLAY [Apply CIS-mapped baseline hardening to every T3 host] ********************
+
+TASK [Gathering Facts] *********************************************************
+ok: [t3-dvwa-db]
+ok: [t3-dvwa-app]
+ok: [t3-app-api]
+ok: [t3-edge-proxy]
+ok: [t3-app-db]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 1.1.1.x | record host identity for this run's evidence] ***
+ok: [t3-app-db]
+ok: [t3-app-api]
+ok: [t3-edge-proxy]
+ok: [t3-dvwa-app]
+ok: [t3-dvwa-db]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 1.5.x | set default umask to 027 in /etc/login.defs] ****
+changed: [t3-dvwa-app]
+changed: [t3-dvwa-db]
+changed: [t3-edge-proxy]
+changed: [t3-app-api]
+changed: [t3-app-db]
+changed: [t3-admin-bastion]
+
+TASK [common_cis : CIS 6.1.2-6.1.5 | correct ownership/permissions on the core account files] ***
+ok: [t3-dvwa-db] => (item=/etc/passwd)
+ok: [t3-dvwa-app] => (item=/etc/passwd)
+ok: [t3-edge-proxy] => (item=/etc/passwd)
+ok: [t3-app-api] => (item=/etc/passwd)
+ok: [t3-app-db] => (item=/etc/passwd)
+ok: [t3-dvwa-db] => (item=/etc/group)
+ok: [t3-edge-proxy] => (item=/etc/group)
+ok: [t3-app-api] => (item=/etc/group)
+ok: [t3-dvwa-app] => (item=/etc/group)
+ok: [t3-app-db] => (item=/etc/group)
+ok: [t3-dvwa-db] => (item=/etc/shadow)
+ok: [t3-edge-proxy] => (item=/etc/shadow)
+ok: [t3-app-db] => (item=/etc/shadow)
+ok: [t3-dvwa-app] => (item=/etc/shadow)
+ok: [t3-app-api] => (item=/etc/shadow)
+ok: [t3-dvwa-db] => (item=/etc/gshadow)
+ok: [t3-edge-proxy] => (item=/etc/gshadow)
+ok: [t3-app-api] => (item=/etc/gshadow)
+ok: [t3-dvwa-app] => (item=/etc/gshadow)
+ok: [t3-app-db] => (item=/etc/gshadow)
+ok: [t3-admin-bastion] => (item=/etc/passwd)
+ok: [t3-admin-bastion] => (item=/etc/group)
+ok: [t3-admin-bastion] => (item=/etc/shadow)
+ok: [t3-admin-bastion] => (item=/etc/gshadow)
+
+TASK [common_cis : CIS 6.2.x | audit for world-writable files under /etc, /usr, /var (report only — see docs/cis-mapping.md)] ***
+ok: [t3-app-db]
+ok: [t3-dvwa-app]
+ok: [t3-dvwa-db]
+ok: [t3-edge-proxy]
+ok: [t3-app-api]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 6.2.x | save world-writable audit result for the evidence bundle] ***
+changed: [t3-dvwa-db -> localhost]
+changed: [t3-dvwa-app -> localhost]
+changed: [t3-app-db -> localhost]
+changed: [t3-edge-proxy -> localhost]
+changed: [t3-app-api -> localhost]
+changed: [t3-admin-bastion -> localhost]
+
+TASK [common_cis : CIS 3.3.1-3.3.9 | record live network kernel parameters for the evidence bundle (enforced via compose sysctls:, see comment above)] ***
+ok: [t3-dvwa-app] => (item=net.ipv4.ip_forward)
+ok: [t3-app-api] => (item=net.ipv4.ip_forward)
+ok: [t3-edge-proxy] => (item=net.ipv4.ip_forward)
+ok: [t3-dvwa-db] => (item=net.ipv4.ip_forward)
+ok: [t3-app-db] => (item=net.ipv4.ip_forward)
+ok: [t3-dvwa-app] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-app-api] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-edge-proxy] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-app-db] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-dvwa-db] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-dvwa-app] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-app-api] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-edge-proxy] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-dvwa-db] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-app-db] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-dvwa-app] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-app-api] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-edge-proxy] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-app-db] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-dvwa-db] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-dvwa-app] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-app-api] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-edge-proxy] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-app-db] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-dvwa-db] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-dvwa-app] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-app-api] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-edge-proxy] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-app-db] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-dvwa-db] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-dvwa-app] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-edge-proxy] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-app-api] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-app-db] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-dvwa-db] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-edge-proxy] => (item=net.ipv4.tcp_syncookies)
+ok: [t3-dvwa-app] => (item=net.ipv4.tcp_syncookies)
+ok: [t3-app-api] => (item=net.ipv4.tcp_syncookies)
+ok: [t3-app-db] => (item=net.ipv4.tcp_syncookies)
+ok: [t3-dvwa-db] => (item=net.ipv4.tcp_syncookies)
+ok: [t3-admin-bastion] => (item=net.ipv4.ip_forward)
+ok: [t3-admin-bastion] => (item=net.ipv4.conf.all.accept_source_route)
+ok: [t3-admin-bastion] => (item=net.ipv4.conf.all.accept_redirects)
+ok: [t3-admin-bastion] => (item=net.ipv4.conf.all.send_redirects)
+ok: [t3-admin-bastion] => (item=net.ipv4.conf.all.log_martians)
+ok: [t3-admin-bastion] => (item=net.ipv4.icmp_echo_ignore_broadcasts)
+ok: [t3-admin-bastion] => (item=net.ipv4.conf.all.rp_filter)
+ok: [t3-admin-bastion] => (item=net.ipv4.tcp_syncookies)
+
+TASK [common_cis : CIS 3.3.1-3.3.9 | save the readback to the evidence bundle] ***
+changed: [t3-edge-proxy -> localhost]
+changed: [t3-app-api -> localhost]
+changed: [t3-app-db -> localhost]
+changed: [t3-dvwa-app -> localhost]
+changed: [t3-dvwa-db -> localhost]
+changed: [t3-admin-bastion -> localhost]
+
+TASK [common_cis : CIS 1.8.1.x | set /etc/issue and /etc/issue.net warning banner] ***
+changed: [t3-edge-proxy] => (item=/etc/issue)
+changed: [t3-dvwa-db] => (item=/etc/issue)
+changed: [t3-dvwa-app] => (item=/etc/issue)
+changed: [t3-app-db] => (item=/etc/issue)
+changed: [t3-app-api] => (item=/etc/issue)
+changed: [t3-edge-proxy] => (item=/etc/issue.net)
+changed: [t3-dvwa-db] => (item=/etc/issue.net)
+changed: [t3-dvwa-app] => (item=/etc/issue.net)
+changed: [t3-app-api] => (item=/etc/issue.net)
+changed: [t3-app-db] => (item=/etc/issue.net)
+changed: [t3-admin-bastion] => (item=/etc/issue)
+changed: [t3-admin-bastion] => (item=/etc/issue.net)
+
+TASK [common_cis : CIS 1.8.1.x | remove OS identification from /etc/motd (if present)] ***
+changed: [t3-edge-proxy]
+changed: [t3-app-db]
+changed: [t3-dvwa-db]
+changed: [t3-dvwa-app]
+changed: [t3-app-api]
+changed: [t3-admin-bastion]
+
+TASK [common_cis : CIS 4.2.1.x | ensure rsyslog is present for local system logging] ***
+changed: [t3-edge-proxy]
+changed: [t3-dvwa-app]
+changed: [t3-app-api]
+changed: [t3-dvwa-db]
+changed: [t3-app-db]
+changed: [t3-admin-bastion]
+
+TASK [common_cis : CIS 4.2.1.x | ensure rsyslog default permissions are CIS-compliant] ***
+ok: [t3-app-db]
+ok: [t3-dvwa-db]
+ok: [t3-dvwa-app]
+ok: [t3-edge-proxy]
+ok: [t3-app-api]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 4.1.x | attempt to install/enable auditd (best-effort — see docs/cis-mapping.md)] ***
+changed: [t3-edge-proxy]
+changed: [t3-app-api]
+changed: [t3-dvwa-app]
+changed: [t3-dvwa-db]
+changed: [t3-app-db]
+changed: [t3-admin-bastion]
+
+TASK [common_cis : CIS 4.1.x | record whether auditd could actually start in this container (netlink/CAP_AUDIT_CONTROL is host-kernel-scoped)] ***
+ok: [t3-dvwa-db]
+ok: [t3-app-api]
+ok: [t3-dvwa-app]
+ok: [t3-app-db]
+ok: [t3-edge-proxy]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 1.1.x | remove world-writable bit from /tmp (best-effort inside container overlay fs)] ***
+ok: [t3-dvwa-db]
+ok: [t3-dvwa-app]
+ok: [t3-app-api]
+ok: [t3-edge-proxy]
+ok: [t3-app-db]
+ok: [t3-admin-bastion]
+
+TASK [common_cis : CIS 5.4.1.x | enforce password quality/aging is at least present as a package on hosts that carry local accounts] ***
+skipping: [t3-edge-proxy]
+skipping: [t3-dvwa-app]
+skipping: [t3-dvwa-db]
+skipping: [t3-app-api]
+skipping: [t3-app-db]
+changed: [t3-admin-bastion]
+
+PLAY [Apply SSH + fail2ban hardening to admin-bastion specifically] ************
+
+TASK [Gathering Facts] *********************************************************
+ok: [t3-admin-bastion]
+
+TASK [bastion_hardening : ensure both host key types exist (base image has no systemd generator to create them)] ***
+ok: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.4.x | create sysadmin's .ssh directory] ********
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.4.x | install the generated admin ed25519 public key (replaces password auth — see SECURITY-NOTE.md)] ***
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.4.x | lock the sysadmin password (key-only login from here on)] ***
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.1.x | deploy hardened sshd_config] *************
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.1.x | ensure fail2ban is installed] ************
+ok: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.1.x | ensure fail2ban's own service is actually running (no init system auto-starts it on install in a container)] ***
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : CIS 5.1.x | tune fail2ban's sshd jail (maxretry/bantime tighter than package default)] ***
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : flush handlers now so the rest of this play observes the hardened, running services] ***
+
+RUNNING HANDLER [bastion_hardening : restart sshd] *****************************
+changed: [t3-admin-bastion]
+
+RUNNING HANDLER [bastion_hardening : restart fail2ban] *************************
+changed: [t3-admin-bastion]
+
+TASK [bastion_hardening : record sshd -T (effective config) for the evidence bundle] ***
+ok: [t3-admin-bastion]
+
+TASK [bastion_hardening : save effective sshd config to the evidence bundle] ***
+ok: [t3-admin-bastion -> localhost]
+
+TASK [bastion_hardening : confirm fail2ban sshd jail is active] ****************
+ok: [t3-admin-bastion]
+
+TASK [bastion_hardening : save fail2ban status to the evidence bundle] *********
+ok: [t3-admin-bastion -> localhost]
+
+PLAY RECAP *********************************************************************
+t3-admin-bastion           : ok=31   changed=16   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+t3-app-api                 : ok=15   changed=7    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+t3-app-db                  : ok=15   changed=7    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+t3-dvwa-app                : ok=15   changed=7    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+t3-dvwa-db                 : ok=15   changed=7    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+t3-edge-proxy              : ok=15   changed=7    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+

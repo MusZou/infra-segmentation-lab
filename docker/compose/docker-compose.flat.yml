@@ -1,0 +1,88 @@
+# T1 — TOPOLOGIE PLATE (baseline "avant")
+#
+# Tout le monde sur un seul réseau Docker, sans pare-feu inter-zones, sans
+# IDS, sans hardening : à peu près ce à quoi ressemble un premier déploiement
+# "ça marche, on verra la sécu plus tard". C'est la référence par rapport à
+# laquelle T2 et T3 sont mesurées (voir ARCHITECTURE.md §1 et
+# results/metrics-summary.md pour les chiffres).
+#
+# Adressage : chaque hôte garde EXACTEMENT la même adresse IP qu'en T2/T3
+# (voir ARCHITECTURE.md §2) — seule différence, tout le monde est sur UN
+# SEUL réseau /16 (172.20.0.0/16) qui englobe les 5 sous-réseaux /24 des
+# autres topologies, au lieu de 5 réseaux isolés + fw-gateway. C'est ce qui
+# permet à attacks/*.sh de cibler des IP strictement identiques dans les 3
+# topologies : le script ne change jamais, seule l'infrastructure change.
+#
+# Build & run (depuis la racine du repo) :
+#   docker compose -f docker/compose/docker-compose.flat.yml up -d --build
+# Le site public est exposé sur http://localhost:8081/
+
+name: infra-lab-t1-flat
+
+services:
+  edge-proxy:
+    build: { context: ../.., dockerfile: docker/edge-proxy/Dockerfile }
+    container_name: t1-edge-proxy
+    networks:
+      flat-net: { ipv4_address: 172.20.1.10 }
+    ports: ["8081:80"]
+    depends_on: [dvwa-app]
+
+  dvwa-app:
+    build: { context: ../.., dockerfile: docker/dvwa-app/Dockerfile }
+    container_name: t1-dvwa-app
+    networks:
+      flat-net: { ipv4_address: 172.20.1.11 }
+    depends_on: [dvwa-db]
+
+  dvwa-db:
+    build: { context: ../.., dockerfile: docker/dvwa-db/Dockerfile }
+    container_name: t1-dvwa-db
+    networks:
+      flat-net: { ipv4_address: 172.20.1.12 }
+
+  app-api:
+    build: { context: ../.., dockerfile: docker/app-api/Dockerfile }
+    container_name: t1-app-api
+    networks:
+      flat-net: { ipv4_address: 172.20.2.11 }
+    environment:
+      DB_HOST: app-db
+    depends_on: [app-db]
+
+  app-db:
+    build: { context: ../.., dockerfile: docker/app-db/Dockerfile }
+    container_name: t1-app-db
+    networks:
+      flat-net: { ipv4_address: 172.20.2.12 }
+
+  admin-bastion:
+    build: { context: ../.., dockerfile: docker/admin-bastion/Dockerfile }
+    container_name: t1-admin-bastion
+    networks:
+      flat-net: { ipv4_address: 172.20.3.10 }
+    # Flat topology: SSH reachable from literally anywhere on the network,
+    # exactly like the segmented topologies' attacker container will find —
+    # no VPN gate, nothing to bypass. Compare with T2/T3's admin-bastion.
+
+  vpn-client-sim:
+    build: { context: ../.., dockerfile: docker/vpn-client-sim/Dockerfile }
+    container_name: t1-vpn-client-sim
+    networks:
+      flat-net: { ipv4_address: 172.20.4.10 }
+    tty: true
+    # Present in T1 too (even though "VPN" is a meaningless concept on a
+    # flat network with no gate to pass) purely so attacks/*.sh's cast of
+    # container names is identical across all 3 topologies.
+
+  attacker:
+    build: { context: ../.., dockerfile: docker/attacker/Dockerfile }
+    container_name: t1-attacker
+    networks:
+      flat-net: { ipv4_address: 172.20.0.10 }
+    tty: true
+
+networks:
+  flat-net:
+    name: t1-flat-net
+    ipam: { config: [{ subnet: 172.20.0.0/16 }] }

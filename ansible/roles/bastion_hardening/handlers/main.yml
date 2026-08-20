@@ -1,0 +1,21 @@
+---
+# NOTE on "restart sshd": in every topology in this lab sshd runs as the
+# container's own PID 1 (see docker-compose.hardened.yml's admin-bastion
+# command: `exec /usr/sbin/sshd -D`, chosen so `docker logs` shows sshd's
+# own output directly). That means the normal service-module "stop, then
+# start" restart is destructive here: stopping PID 1 stops the container,
+# and there is no init system left inside it to start sshd back up — the
+# whole container simply exits. This was hit for real during development
+# (see docs/limitations.md) and is why this handler sends SIGHUP instead of
+# stop/start: OpenSSH treats SIGHUP as "re-exec, reloading sshd_config" —
+# it re-reads the new hardened config in place, keeps the same PID, and
+# never actually stops. On a real (non-container) host, plain
+# `service ssh restart` is correct and this workaround is unnecessary.
+- name: restart sshd
+  ansible.builtin.command: kill -HUP 1
+  changed_when: true
+
+- name: restart fail2ban
+  ansible.builtin.command: fail2ban-client reload
+  changed_when: true
+  failed_when: false

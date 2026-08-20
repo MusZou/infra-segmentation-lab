@@ -1,0 +1,22 @@
+---
+# Applies CIS-mapped hardening to every host in the T3 (segmented+hardened)
+# topology. Run from the ansible/ directory (relative paths in
+# roles/bastion_hardening/tasks/main.yml assume that cwd):
+#
+#   cd ansible && ansible-playbook site.yml
+#
+# Idempotent — safe to re-run. See docs/cis-mapping.md for the full
+# control-by-control table this produces, and evidence/hardened/ for a
+# captured run transcript.
+
+- name: Apply CIS-mapped baseline hardening to every T3 host
+  hosts: cis_targets
+  gather_facts: true
+  roles:
+    - common_cis
+
+- name: Apply SSH + fail2ban hardening to admin-bastion specifically
+  hosts: bastion_hosts
+  gather_facts: true
+  roles:
+    - bastion_hardening

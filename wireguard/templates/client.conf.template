@@ -1,0 +1,16 @@
+# WireGuard client config for an administrator's machine — deploy as
+# /etc/wireguard/wg0.conf (Linux) or import directly into the official
+# WireGuard app (Windows/macOS/mobile), then bring the tunnel up with
+# `wg-quick up wg0` (or the app's connect button).
+[Interface]
+PrivateKey = {{CLIENT_PRIVATE_KEY}}
+Address = {{CLIENT_VPN_IP}}/32
+
+[Peer]
+PublicKey = {{SERVER_PUBLIC_KEY}}
+Endpoint = {{SERVER_ENDPOINT}}:51820
+# Only route admin-zone-bound traffic through the tunnel (split tunnel) —
+# this is a jump-host VPN, not a full-tunnel/default-route VPN, so the
+# admin's own internet traffic is unaffected.
+AllowedIPs = {{VPN_SUBNET}}
+PersistentKeepalive = 25

@@ -1,0 +1,84 @@
+# {{ ansible_managed }}
+# Hardened sshd_config for admin-bastion — CIS Ubuntu 24.04 LTS Benchmark
+# §5.1.x ("Configure SSH Server"), cross-referenced against
+# ansible-lockdown/UBUNTU24-CIS. Replaces
+# docker/admin-bastion/sshd_config.baseline (T1/T2's deliberately-weak
+# "nobody hardened this yet" default, see that file's own comments) — this
+# is the concrete, measurable delta the admin-brute-force scenario is built
+# to demonstrate (see attacks/scenario_bruteforce.sh and results/).
+
+Port 22
+AddressFamily inet
+ListenAddress 0.0.0.0
+
+# --- UsePAM yes: this is Ubuntu's own package default (upstream OpenSSH
+# defaults to "no"; Debian/Ubuntu deliberately ship "yes") and it must stay
+# that way here — found the hard way. With UsePAM no, sshd falls back to
+# its own native account-validity check instead of delegating to PAM, and
+# that native check treats ANY locked password hash (a leading "!" in
+# /etc/shadow — exactly what `passwd -l` / Ansible's user.password_lock
+# below produces) as "this account is disabled", full stop — for every
+# authentication method, including publickey. The result was a sysadmin
+# account whose SSH key correctly matched authorized_keys yet was still
+# rejected with "Permission denied (publickey)". UsePAM yes routes account
+# validity through PAM instead, which does not conflate "no password
+# login" with "no login" — pubkey auth works again, the password stays
+# locked, both hardening controls remain in force. See docs/limitations.md.
+UsePAM yes
+
+# --- CIS 5.1.2 / 5.1.3: protocol + host key policy -------------------------
+Protocol 2
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+# --- CIS 5.1.5: PermitRootLogin no ------------------------------------------
+PermitRootLogin no
+
+# --- CIS 5.1.8 / 5.1.10: no empty passwords, key-based auth only -----------
+# This is the actual control that neutralises the brute-force scenario: T1/
+# T2 accept a (weak) password; T3 does not accept a password AT ALL, so
+# there is nothing for hydra/credential-stuffing to guess. sysadmin's
+# authorized_keys is populated by this same playbook (see tasks/main.yml)
+# with a real, freshly-generated ed25519 keypair — never the published
+# lab-only password (see SECURITY-NOTE.md).
+PermitEmptyPasswords no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+
+# --- CIS 5.1.20: idle/auth-attempt limits ------------------------------------
+LoginGraceTime 30
+MaxAuthTries 3
+MaxSessions 4
+ClientAliveInterval 300
+ClientAliveCountMax 2
+
+# --- CIS 5.1.11 / 5.1.12: disable risky forwarding/agent features ----------
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding yes
+# (kept "yes": admin-bastion's whole purpose is to be a jump host into
+# net-public/net-app over SSH — see ARCHITECTURE.md §7 — blocking TCP
+# forwarding would break the one legitimate thing this host does. Every
+# other risky feature above stays off. This is a documented, deliberate
+# exception, not an oversight.)
+
+# --- CIS 5.1.7: restrict ciphers/MACs/KexAlgorithms to modern-only ---------
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512
+
+# --- CIS 1.8.1: legal banner -------------------------------------------------
+Banner /etc/issue.net
+
+# --- Misc CIS 5.1.x hygiene --------------------------------------------------
+IgnoreRhosts yes
+HostbasedAuthentication no
+PermitUserEnvironment no
+Compression no
+UseDNS no
+
+AllowUsers sysadmin
+
+Subsystem sftp /usr/lib/openssh/sftp-server

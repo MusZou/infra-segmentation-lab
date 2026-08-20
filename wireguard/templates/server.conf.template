@@ -1,0 +1,22 @@
+# WireGuard server config for admin-bastion — deploy as /etc/wireguard/wg0.conf
+# and enable with `systemctl enable --now wg-quick@wg0`.
+#
+# Design notes (see ARCHITECTURE.md §7):
+#   - AllowedIPs on the peer restricts what THIS client can send through the
+#     tunnel to just its own /32 — WireGuard itself enforces that a client
+#     can't spoof another VPN peer's address.
+#   - The fw-gateway firewall rule (net-vpn -> admin-bastion:22) is what
+#     actually restricts WHERE the tunnel is allowed to go once traffic
+#     exits it — WireGuard authenticates who the peer is, nftables decides
+#     what they may reach. Two independent layers, on purpose.
+[Interface]
+PrivateKey = {{SERVER_PRIVATE_KEY}}
+Address = {{SERVER_VPN_IP}}/24
+ListenPort = 51820
+# SaveConfig=false: keep this file the source of truth, not runtime state.
+SaveConfig = false
+
+[Peer]
+# Admin client — see wg0-client.conf generated alongside this file.
+PublicKey = {{CLIENT_PUBLIC_KEY}}
+AllowedIPs = {{CLIENT_VPN_IP}}/32

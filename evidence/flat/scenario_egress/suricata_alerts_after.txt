@@ -1,0 +1,1 @@
+# Suricata not running in this topology/host (only FW_MODE=hardened, i.e. T3, runs it — see ARCHITECTURE.md §1)

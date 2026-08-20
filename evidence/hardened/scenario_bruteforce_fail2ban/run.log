@@ -1,0 +1,32 @@
+VPN-position credential-stuffing scenario against T=t3 (hardened) — 2026-08-20T14:32:39Z
+$ fail2ban sshd jail status BEFORE:
+Status for the jail: sshd
+|- Filter
+|  |- Currently failed:	0
+|  |- Total failed:	0
+|  `- Journal matches:	_SYSTEMD_UNIT=sshd.service + _COMM=sshd
+`- Actions
+   |- Currently banned:	0
+   |- Total banned:	0
+   `- Banned IP list:	
+
+$ hydra -L admin_users.txt -P admin_passwords.txt -t 1 ssh://172.20.3.10 (from vpn-client-sim, -t 1 = sequential, so fail2ban's findtime window has a fair chance to matter; 90s bound)
+Hydra v9.5 (c) 2023 by van Hauser/THC & David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).
+
+Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at 2026-08-20 14:32:40
+[DATA] max 1 task per 1 server, overall 1 task, 6 login tries (l:1/p:6), ~6 tries per task
+[DATA] attacking ssh://172.20.3.10:22/
+[ERROR] target ssh://172.20.3.10:22/ does not support password authentication (method reply 4).
+
+$ fail2ban sshd jail status AFTER:
+Status for the jail: sshd
+|- Filter
+|  |- Currently failed:	0
+|  |- Total failed:	0
+|  `- Journal matches:	_SYSTEMD_UNIT=sshd.service + _COMM=sshd
+`- Actions
+   |- Currently banned:	0
+   |- Total banned:	0
+   `- Banned IP list:	
+$ effective PasswordAuthentication setting on admin-bastion (0=inherits/absent means default 'yes' — see docker/admin-bastion/sshd_config.baseline):
+passwordauthentication no

@@ -1,0 +1,29 @@
+# nftables forward-chain counters — after kill chain (2026-08-20T14:37:01Z)
+table inet filter {
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related counter packets 76 bytes 34119 accept
+		ct state invalid counter packets 0 bytes 0 drop
+		ip saddr @zone_internet ip daddr 172.20.1.10 tcp dport 80 counter packets 10 bytes 568 accept comment "public web entrypoint"
+		ip saddr @zone_public ip daddr 172.20.2.11 tcp dport 8080 counter packets 0 bytes 0 accept comment "public zone may call the internal API"
+		ip saddr @zone_vpn ip daddr 172.20.3.10 tcp dport 22 counter packets 0 bytes 0 accept comment "admin SSH reachable only from the VPN subnet"
+		ip saddr 172.20.3.10 ip daddr @zone_public tcp dport 22 counter packets 0 bytes 0 accept comment "bastion may reach public zone for maintenance"
+		ip saddr 172.20.3.10 ip daddr @zone_app tcp dport 22 counter packets 0 bytes 0 accept comment "bastion may reach app zone for maintenance"
+		ip saddr @zone_public ip daddr 172.20.2.12 tcp dport 3306 counter packets 3 bytes 180 log prefix "FWDROP-DBBYPASS: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_public ip daddr 172.20.2.12 tcp dport 3306 counter packets 3 bytes 180 drop
+		ip saddr @zone_public ip daddr @zone_admin counter packets 3 bytes 180 log prefix "FWDROP-LATERAL: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_public ip daddr @zone_admin counter packets 3 bytes 180 drop
+		ip saddr @zone_app ip daddr @zone_admin counter packets 0 bytes 0 log prefix "FWDROP-LATERAL: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_app ip daddr @zone_admin counter packets 0 bytes 0 drop
+		ip saddr @zone_public ip daddr @zone_internet counter packets 0 bytes 0 log prefix "FWDROP-EGRESS: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_public ip daddr @zone_internet counter packets 0 bytes 0 drop
+		ip saddr @zone_app ip daddr @zone_internet counter packets 0 bytes 0 log prefix "FWDROP-EGRESS: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_app ip daddr @zone_internet counter packets 0 bytes 0 drop
+		ip saddr @zone_internet ip daddr @zone_app counter packets 80 bytes 3520 log prefix "FWDROP-EXTDIRECT: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_internet ip daddr @zone_app counter packets 80 bytes 3520 drop
+		ip saddr @zone_internet ip daddr @zone_admin counter packets 49 bytes 2300 log prefix "FWDROP-EXTDIRECT: " group 0 limit rate 30/minute burst 5 packets
+		ip saddr @zone_internet ip daddr @zone_admin counter packets 49 bytes 2300 drop
+		counter packets 158 bytes 6952 log prefix "FWDROP-OTHER: " group 0 limit rate 30/minute burst 5 packets
+		counter packets 158 bytes 6952 drop
+	}
+}

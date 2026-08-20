@@ -1,0 +1,17 @@
+# Baseline sshd_config for T1 (flat) and T2 (segmented-only) — intentionally
+# close to stock Ubuntu defaults, NOT artificially weakened. The point of
+# the lab is that network segmentation alone (T2) already blocks the
+# brute-force path even before any host hardening is applied; T3 then adds
+# host-level hardening on top (see ansible/roles/admin-bastion-hardening and
+# docs/cis-mapping.md, CIS Ubuntu 24.04 LTS Benchmark §5.1).
+Port 22
+Protocol 2
+PermitRootLogin no
+PasswordAuthentication yes
+PubkeyAuthentication yes
+ChallengeResponseAuthentication no
+UsePAM yes
+X11Forwarding no
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server

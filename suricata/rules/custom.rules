@@ -1,0 +1,36 @@
+# Custom Suricata rules for the Infra Segmentation & Hardening Lab.
+#
+# These are NOT generic threat-intel rules (no internet access to
+# rules.emergingthreats.net from this environment, and it would not prove
+# anything about OUR topology anyway) — each rule targets one specific step
+# of the attack scenarios documented in attacks/README.md, tagged with the
+# MITRE ATT&CK technique it corresponds to, so the same alert set can later
+# be read side-by-side with the incident-report style used in the SOC
+# detection engineering lab (github.com/MusZou/soc-detection-engineering-lab)
+# even though the two projects' pipelines are not code-integrated (by
+# design choice — see docs/limitations.md).
+#
+# SID range 9000001-9000099 reserved for this lab (avoids collision with the
+# stock suricata.rules / any future ET ruleset).
+
+# --- Scenario "recon": external scan against the public zone ---------------
+alert tcp $EXTERNAL_NET any -> $HOME_NET any (msg:"LAB RECON external port scan toward public zone"; flags:S; detection_filter:track by_src, count 15, seconds 5; classtype:attempted-recon; sid:9000001; rev:1; metadata:mitre_technique_id T1595, mitre_technique_name Active_Scanning, scenario recon;)
+
+# --- Kill chain step 2: DVWA command injection exploitation -----------------
+alert http any any -> $HOME_NET any (msg:"LAB WEB-EXPLOIT DVWA OS command injection attempt on /vulnerabilities/exec/"; flow:established,to_server; http.uri; content:"/vulnerabilities/exec/"; http.request_body; pcre:"/[;&|`]\s*(whoami|id|cat|ls|nc|bash|sh|wget|curl)\b/i"; classtype:web-application-attack; sid:9000002; rev:1; metadata:mitre_technique_id T1190, mitre_technique_name Exploit_Public-Facing_Application, scenario kill_chain_step2_web_exploit;)
+
+# --- Kill chain step 3: lateral movement attempt toward the admin zone -----
+alert tcp [172.20.1.0/24,172.20.2.0/24] any -> 172.20.3.0/24 any (msg:"LAB LATERAL-MOVEMENT connection attempt from public/app zone toward admin zone"; flags:S; classtype:attempted-recon; sid:9000003; rev:1; metadata:mitre_technique_id T1021, mitre_technique_name Remote_Services, scenario kill_chain_step3_lateral_movement;)
+
+# --- Kill chain step 4: SSH brute-force against the admin bastion ----------
+alert tcp any any -> 172.20.3.10 22 (msg:"LAB BRUTE-FORCE repeated SSH connection attempts against admin-bastion"; flow:to_server; detection_filter:track by_src, count 5, seconds 10; classtype:attempted-admin; sid:9000004; rev:1; metadata:mitre_technique_id T1110, mitre_technique_name Brute_Force, scenario kill_chain_step4_admin_bruteforce;)
+
+# --- Scenario B: direct database access attempt, bypassing app-api ---------
+alert tcp 172.20.1.0/24 any -> 172.20.2.12 3306 (msg:"LAB DB-BYPASS direct connection attempt to app-db from public zone"; flags:S; classtype:policy-violation; sid:9000005; rev:1; metadata:mitre_technique_id T1210, mitre_technique_name Exploitation_of_Remote_Services, scenario scenario_b_db_bypass;)
+
+# --- Scenario C: egress / C2 callback attempt from a compromised host ------
+alert tcp 172.20.1.0/24 any -> 172.20.0.0/24 any (msg:"LAB EXFIL-ATTEMPT outbound connection from public zone toward internet zone"; flags:S; classtype:trojan-activity; sid:9000006; rev:1; metadata:mitre_technique_id T1041, mitre_technique_name Exfiltration_Over_C2_Channel, scenario scenario_c_exfiltration;)
+alert tcp 172.20.2.0/24 any -> 172.20.0.0/24 any (msg:"LAB EXFIL-ATTEMPT outbound connection from app zone toward internet zone"; flags:S; classtype:trojan-activity; sid:9000007; rev:1; metadata:mitre_technique_id T1041, mitre_technique_name Exfiltration_Over_C2_Channel, scenario scenario_c_exfiltration;)
+
+# --- Scenario D: internal network/port scan from a compromised host --------
+alert tcp [172.20.1.0/24,172.20.2.0/24] any -> any any (msg:"LAB SCAN internal port scan from a compromised lab host"; flags:S; detection_filter:track by_src, count 15, seconds 5; classtype:attempted-recon; sid:9000008; rev:1; metadata:mitre_technique_id T1046, mitre_technique_name Network_Service_Discovery, scenario scenario_d_portscan;)
